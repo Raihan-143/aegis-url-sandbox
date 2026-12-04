@@ -2,6 +2,24 @@
 
 let currentDomain = "";
 let currentScore = 0;
+let latestTelemetryScans = [];
+let currentAnalystRole = "SOC_ADMIN";
+let currentScreenshotUrl = null;
+
+function getRoleHeaders() {
+    return {
+        "Content-Type": "application/json",
+        "X-Analyst-Role": currentAnalystRole
+    };
+}
+
+function onRoleChanged() {
+    const sel = document.getElementById("analystRoleSelect");
+    currentAnalystRole = sel ? sel.value : "SOC_ADMIN";
+    window.cyberAudio.playBlip(620, 0.06);
+    logTerminal("INFO", `Switched active SOC role to ${currentAnalystRole}.`);
+    loadTelemetry();
+}
 
 function logTerminal(level, message) {
     const term = document.getElementById("cyberTerminal");
@@ -10,8 +28,8 @@ function logTerminal(level, message) {
     const now = new Date().toISOString().split("T")[1].slice(0, 8);
     const levelClass =
         level === "CRIT" ? "term-crit" :
-        level === "WARN" ? "term-warn" :
-        level === "OK" ? "term-ok" : "term-info";
+            level === "WARN" ? "term-warn" :
+                level === "OK" ? "term-ok" : "term-info";
 
     const line = document.createElement("div");
     line.className = "term-line";
@@ -27,18 +45,18 @@ function clearTerminal() {
 }
 
 function toggleAudioSystem() {
-    const active = window.cyberAudio.toggleMute();
+    const status = window.cyberAudio.toggleMute();
     const btn = document.getElementById("audioToggleBtn");
-    if (active) {
+    if (status.enabled) {
         btn.innerText = "[MALE VOICE & SFX: ON]";
         btn.style.borderColor = "var(--neon-green)";
         btn.style.color = "var(--neon-green)";
-        logTerminal("OK", "Male neural voice synthesis and tactical SFX enabled.");
+        logTerminal("OK", `Audio armed (${status.voiceName}).`);
     } else {
         btn.innerText = "[MALE VOICE & SFX: OFF]";
         btn.style.borderColor = "var(--neon-cyan)";
         btn.style.color = "var(--neon-cyan)";
-        logTerminal("INFO", "Audio output muted by operator.");
+        logTerminal("INFO", "Audio muted.");
     }
 }
 
@@ -130,9 +148,11 @@ async function runDetonationSequence() {
 
         currentDomain = data.domain;
         currentScore = data.risk_score;
+        currentScreenshotUrl = data.browser_detonation?.screenshot_url || null;
 
         renderVerdict(data);
         window.threatGlobe.setThreatVerdict(data.verdict);
+
 
         const radarStatus = document.getElementById("radarStatusText");
         if (data.verdict === "MALICIOUS") {
@@ -223,17 +243,32 @@ function renderVerdict(data) {
             indContainer.appendChild(div);
         });
     }
+
+    if (data.threat_intel) {
+        const activeFeeds = Object.entries(data.threat_intel)
+            .filter(([, v]) => v && v.status === "LIVE")
+            .map(([k]) => k.toUpperCase());
+        logTerminal(
+            "INFO",
+            activeFeeds.length
+                ? `External Threat Intel LIVE on: ${activeFeeds.join(", ")}`
+                : "External Threat Intel in standby (no API keys configured)."
+        );
+    }
+
+    if (data.browser_detonation) {
+        logTerminal("INFO", `Headless Browser [${data.browser_detonation.status}]: ${data.browser_detonation.detail}`);
+    }
 }
 
 async function quarantineTarget() {
     if (!currentDomain) return;
     window.cyberAudio.playQuarantineLock();
-    window.cyberAudio.speak(`Domain ${currentDomain} locked inside quarantine vault.`);
-    logTerminal("CRIT", `QUARANTINE ENGAGED: Isolating host ${currentDomain}`);
+    logTerminal("CRIT", `QUARANTINE ENGAGED: Isolating host ${currentDomain} [${currentAnalystRole}]`);
 
-    await fetch("/api/v1/quarantine", {
+    const res = await fetch("/api/v1/quarantine", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getRoleHeaders(),
         body: JSON.stringify({
             domain: currentDomain,
             risk_score: currentScore,
@@ -241,6 +276,36 @@ async function quarantineTarget() {
         })
     });
 
+    const data = await res.json();
+    if (!res.ok) {
+        logTerminal("CRIT", data.detail || "Quarantine action denied.");
+        return;
+    }
+
+    window.cyberAudio.speak(`Domain ${currentDomain} locked inside quarantine vault.`);
+    await loadTelemetry();
+}
+
+async function releaseQuarantinedDomain(domain) {
+    window.cyberAudio.playBlip(540, 0.09);
+    logTerminal("WARN", `Releasing domain from quarantine: ${domain} [${currentAnalystRole}]`);
+
+    const res = await fetch("/api/v1/quarantine/release", {
+        method: "POST",
+        headers: getRoleHeaders(),
+        body: JSON.stringify({
+            domain,
+            reason: `Released via HUD (${currentAnalystRole})`
+        })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+        logTerminal("CRIT", data.detail || "Quarantine release denied.");
+        return;
+    }
+
+    logTerminal("OK", `Domain unblocked: ${domain}`);
     await loadTelemetry();
 }
 
@@ -262,7 +327,7 @@ async function openForensicDossier(scanId) {
 
     const color =
         report.threat_assessment.verdict === "MALICIOUS" ? "var(--neon-red)" :
-        report.threat_assessment.verdict === "SUSPICIOUS" ? "var(--neon-amber)" : "var(--neon-green)";
+            report.threat_assessment.verdict === "SUSPICIOUS" ? "var(--neon-amber)" : "var(--neon-green)";
     scoreEl.style.color = color;
     verdictEl.style.color = color;
 
@@ -272,6 +337,28 @@ async function openForensicDossier(scanId) {
         <div><strong>Shannon Entropy:</strong> ${report.threat_assessment.shannon_entropy} | <strong>SSL Age:</strong> ${report.threat_assessment.ssl_certificate_age_days ?? "N/A"} days | <strong>Redirect Hops:</strong> ${report.threat_assessment.redirect_hops}</div>
     `;
 
+    const shotBox = document.getElementById("dossierScreenshotBox");
+    const shotImg = document.getElementById("dossierScreenshotImg");
+    const domainSlug = String(report.target_profile.domain || "")
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 48);
+    const candidateShot =
+        currentScreenshotUrl && report.target_profile.domain === currentDomain
+            ? `${currentScreenshotUrl}?t=${Date.now()}`
+            : (domainSlug ? `/static/screenshots/${domainSlug}.png?t=${Date.now()}` : "");
+
+    if (shotBox && shotImg && candidateShot) {
+        shotImg.onload = () => {
+            shotBox.style.display = "block";
+        };
+        shotImg.onerror = () => {
+            shotBox.style.display = "none";
+            shotImg.removeAttribute("src");
+        };
+        shotImg.src = candidateShot;
+    } else if (shotBox) {
+        shotBox.style.display = "none";
+    }
     const iocList = document.getElementById("dossierIndicatorsList");
     iocList.innerHTML = "";
     if (!report.detected_iocs || report.detected_iocs.length === 0) {
@@ -307,14 +394,113 @@ function closeDossier(e) {
     }
 }
 
-async function loadTelemetry() {
+function renderTelemetryRows(rows) {
+    const tbody = document.getElementById("scansTableBody");
+    if (!tbody) return;
+
+    if (!rows || rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="color: var(--text-muted);">No matching scan records in history.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = "";
+    rows.forEach((row) => {
+        const color =
+            row.verdict === "MALICIOUS" ? "var(--neon-red)" :
+                row.verdict === "SUSPICIOUS" ? "var(--neon-amber)" : "var(--neon-green)";
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td style="color: var(--text-muted);">${row.timestamp}</td>
+            <td style="color: var(--neon-cyan); font-weight: 600;">${row.domain}</td>
+            <td style="font-weight: 700;">${row.risk_score}/100</td>
+            <td><span class="status-tag" style="color: ${color}; border: 1px solid ${color};">${row.verdict}</span></td>
+            <td>${row.entropy}</td>
+            <td>${row.ssl_age_days !== null ? row.ssl_age_days + "d" : "N/A"}</td>
+            <td><button onclick="openForensicDossier(${row.id})" class="hud-btn" style="padding: 4px 10px; font-size: 0.65rem;">OPEN DOSSIER</button></td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function filterTelemetryTable() {
+    const q = (document.getElementById("historySearchInput")?.value || "").trim().toLowerCase();
+    const verdictFilter = (document.getElementById("verdictFilterSelect")?.value || "ALL").toUpperCase();
+
+    const filtered = latestTelemetryScans.filter((r) => {
+        const matchesVerdict = verdictFilter === "ALL" || String(r.verdict || "").toUpperCase() === verdictFilter;
+        const matchesQuery = !q ||
+            String(r.domain || "").toLowerCase().includes(q) ||
+            String(r.timestamp || "").toLowerCase().includes(q);
+        return matchesVerdict && matchesQuery;
+    });
+
+    renderTelemetryRows(filtered);
+}
+
+async function clearScanHistory() {
+    if (!confirm("Purge all scan history records from telemetry database?")) return;
+    window.cyberAudio.playBlip(420, 0.1);
+    logTerminal("WARN", `Purging historical telemetry records [${currentAnalystRole}]...`);
+
+    const res = await fetch("/api/v1/telemetry/clear", {
+        method: "DELETE",
+        headers: { "X-Analyst-Role": currentAnalystRole }
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+        logTerminal("CRIT", data.detail || "History purge denied.");
+        return;
+    }
+
+    logTerminal("OK", `Purged ${data.deleted_count} historical scan records.`);
+    await loadTelemetry();
+}
+
+function exportTelemetryArchive() {
+    if (!latestTelemetryScans.length) {
+        logTerminal("WARN", "No telemetry records available to export.");
+        return;
+    }
+    const blob = new Blob([JSON.stringify(latestTelemetryScans, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `aegis-scan-history-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    window.cyberAudio.playBlip(820, 0.08);
+    logTerminal("OK", `Exported ${latestTelemetryScans.length} historical scan records to JSON archive.`);
+}
+
+async function loadTelemetry(manualRefresh = false) {
+    const refreshBtn = document.querySelector('button[onclick^="loadTelemetry"]');
+    if (manualRefresh && refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.innerText = "SYNCING...";
+        window.cyberAudio.playBlip(760, 0.07);
+        logTerminal("INFO", "Manual telemetry refresh requested...");
+    }
+
     try {
-        const res = await fetch("/api/v1/telemetry");
+        const res = await fetch(`/api/v1/telemetry?t=${Date.now()}`, {
+            cache: "no-store",
+            headers: { "X-Analyst-Role": currentAnalystRole }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
         document.getElementById("statTotalScans").innerText = data.stats.total_scans;
         document.getElementById("statMalicious").innerText = data.stats.malicious_detected;
         document.getElementById("statQuarantined").innerText = data.stats.quarantined_domains;
+
+        const canManage = data.auth ? Boolean(data.auth.can_manage_quarantine) : true;
+        const qBtn = document.getElementById("quarantineBtn");
+        if (qBtn) {
+            qBtn.disabled = !canManage;
+            qBtn.title = canManage ? "" : "VIEWER role is read-only";
+        }
 
         const qContainer = document.getElementById("quarantineListContainer");
         if (data.quarantined_list && data.quarantined_list.length > 0) {
@@ -327,35 +513,32 @@ async function loadTelemetry() {
                         <div style="color: var(--neon-red); font-weight: 700;">${q.domain}</div>
                         <div style="font-size: 0.68rem; color: var(--text-muted);">${q.reason}</div>
                     </div>
-                    <span class="status-tag" style="background: rgba(255,42,85,0.2); color: var(--neon-red);">BLOCKED</span>
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                        <span class="status-tag" style="background: rgba(255,42,85,0.2); color: var(--neon-red);">BLOCKED</span>
+                        <button onclick="releaseQuarantinedDomain('${q.domain}')" class="hud-btn hud-btn-green" style="padding: 4px 8px; font-size: 0.62rem;" ${canManage ? "" : "disabled"}>RELEASE</button>
+                    </div>
                 `;
                 qContainer.appendChild(item);
             });
+        } else if (qContainer) {
+            qContainer.innerHTML = `<div style="color: var(--text-muted); font-size: 0.78rem;">No domains currently quarantined.</div>`;
         }
 
-        const tbody = document.getElementById("scansTableBody");
-        if (data.recent_scans && data.recent_scans.length > 0) {
-            tbody.innerHTML = "";
-            data.recent_scans.forEach((row) => {
-                const color =
-                    row.verdict === "MALICIOUS" ? "var(--neon-red)" :
-                    row.verdict === "SUSPICIOUS" ? "var(--neon-amber)" : "var(--neon-green)";
+        if (data.recent_scans) {
+            latestTelemetryScans = data.recent_scans;
+            filterTelemetryTable();
+        }
 
-                const tr = document.createElement("tr");
-                tr.innerHTML = `
-                    <td style="color: var(--text-muted);">${row.timestamp}</td>
-                    <td style="color: var(--neon-cyan); font-weight: 600;">${row.domain}</td>
-                    <td style="font-weight: 700;">${row.risk_score}/100</td>
-                    <td><span class="status-tag" style="color: ${color}; border: 1px solid ${color};">${row.verdict}</span></td>
-                    <td>${row.entropy}</td>
-                    <td>${row.ssl_age_days !== null ? row.ssl_age_days + "d" : "N/A"}</td>
-                    <td><button onclick="openForensicDossier(${row.id})" class="hud-btn" style="padding: 4px 10px; font-size: 0.65rem;">OPEN DOSSIER</button></td>
-                `;
-                tbody.appendChild(tr);
-            });
+        if (manualRefresh) {
+            logTerminal("OK", `Feed updated (${data.recent_scans ? data.recent_scans.length : 0} scans loaded).`);
         }
     } catch (err) {
-        logTerminal("WARN", `Telemetry sync warning: ${err.message || err}`);
+        logTerminal("CRIT", `Feed refresh error: ${err.message || err}`);
+    } finally {
+        if (manualRefresh && refreshBtn) {
+            refreshBtn.disabled = false;
+            refreshBtn.innerText = "REFRESH FEED";
+        }
     }
 }
 

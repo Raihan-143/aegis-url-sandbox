@@ -4,7 +4,7 @@ class MaleNeuralVoiceEngine {
     constructor() {
         this.ctx = null;
         this.enabled = false;
-        this.synth = window.speechSynthesis || null;
+        this.synth = typeof window !== "undefined" ? window.speechSynthesis : null;
         this.selectedMaleVoice = null;
         this.loadMaleVoice();
 
@@ -14,31 +14,27 @@ class MaleNeuralVoiceEngine {
     }
 
     loadMaleVoice() {
-        if (!this.synth) return;
-        const voices = this.synth.getVoices();
-        if (!voices || voices.length === 0) return;
+        if (!this.synth) return null;
+        const voices = this.synth.getVoices() || [];
+        if (voices.length === 0) return null;
 
-        const maleKeywords = [
-            "david", "mark", "guy", "ryan", "alex", "daniel",
-            "arthur", "george", "james", "google uk english male", "male"
-        ];
-        const femaleKeywords = ["zira", "hazel", "susan", "aria", "jenny", "female"];
+        const maleHints = ["david", "mark", "guy", "ryan", "alex", "daniel", "male"];
+        const femaleHints = ["zira", "hazel", "susan", "aria", "jenny", "female"];
 
-        // 1. Explicit male match
         let found = voices.find((v) => {
-            const name = v.name.toLowerCase();
-            return maleKeywords.some((k) => name.includes(k)) && !femaleKeywords.some((f) => name.includes(f));
+            const n = v.name.toLowerCase();
+            return maleHints.some((h) => n.includes(h)) && !femaleHints.some((f) => n.includes(f));
         });
 
-        // 2. Fallback to any non-female English voice
         if (!found) {
             found = voices.find((v) => {
-                const name = v.name.toLowerCase();
-                return v.lang.startsWith("en") && !femaleKeywords.some((f) => name.includes(f));
+                const n = v.name.toLowerCase();
+                return v.lang.toLowerCase().startsWith("en") && !femaleHints.some((f) => n.includes(f));
             });
         }
 
-        this.selectedMaleVoice = found || voices[0];
+        this.selectedMaleVoice = found || null;
+        return this.selectedMaleVoice;
     }
 
     init() {
@@ -48,57 +44,86 @@ class MaleNeuralVoiceEngine {
         if (this.ctx.state === "suspended") {
             this.ctx.resume();
         }
-        this.loadMaleVoice();
         this.enabled = true;
         this.playSystemActivation();
-        this.speak("Aegis command center online. Male neural voice telemetry armed.");
+        this.speak("Aegis command system online.");
+        return {
+            enabled: true,
+            voiceName: this.selectedMaleVoice ? this.selectedMaleVoice.name : "Synthesized Command Audio"
+        };
     }
 
     toggleMute() {
         if (!this.enabled) {
-            this.init();
-            return true;
+            return this.init();
         }
         this.enabled = false;
-        if (this.synth) this.synth.cancel();
-        return false;
+        if (this.synth) {
+            try { this.synth.cancel(); } catch (_) {}
+        }
+        const waveBox = document.getElementById("voiceWaveBox");
+        if (waveBox) waveBox.classList.remove("voice-active");
+        return { enabled: false, voiceName: null };
     }
 
-    speak(text) {
-        if (!this.enabled || !this.synth) return;
-        this.loadMaleVoice();
-        this.synth.cancel();
-
-        const utter = new SpeechSynthesisUtterance(text);
-        if (this.selectedMaleVoice) {
-            utter.voice = this.selectedMaleVoice;
-        }
-        // Deep command-center male timbre
-        utter.pitch = 0.76;
-        utter.rate = 0.98;
-        utter.volume = 1.0;
-
+    playCommandPulse(mode = "info") {
+        if (!this.enabled || !this.ctx) return;
         const waveBox = document.getElementById("voiceWaveBox");
-        utter.onstart = () => waveBox && waveBox.classList.add("voice-active");
-        utter.onend = () => waveBox && waveBox.classList.remove("voice-active");
-        utter.onerror = () => waveBox && waveBox.classList.remove("voice-active");
+        if (waveBox) waveBox.classList.add("voice-active");
 
-        this.synth.speak(utter);
+        const baseFreq = mode === "alert" ? 190 : mode === "ok" ? 150 : 130;
+        const notes = [baseFreq, baseFreq * 1.25, baseFreq * 1.12, baseFreq * 1.5];
+
+        notes.forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sawtooth";
+            const start = this.ctx.currentTime + i * 0.09;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.055, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.085);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.09);
+        });
+
+        setTimeout(() => {
+            if (waveBox) waveBox.classList.remove("voice-active");
+        }, 420);
+    }
+
+    speak(text, mode = "info") {
+        if (!this.enabled) return;
+        this.playCommandPulse(mode);
+
+        const voice = this.loadMaleVoice();
+        if (!this.synth || !voice) return;
+
+        try {
+            this.synth.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.voice = voice;
+            utter.pitch = 0.75;
+            utter.rate = 0.98;
+            utter.volume = 1.0;
+            this.synth.speak(utter);
+        } catch (_) {}
     }
 
     playSystemActivation() {
         if (!this.enabled || !this.ctx) return;
-        [240, 360, 540, 720].forEach((freq, i) => {
+        [220, 330, 440, 660].forEach((freq, i) => {
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
             osc.type = "triangle";
-            osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.065);
-            gain.gain.setValueAtTime(0.07, this.ctx.currentTime + i * 0.065);
-            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.065 + 0.14);
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.07);
+            gain.gain.setValueAtTime(0.08, this.ctx.currentTime + i * 0.07);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.07 + 0.14);
             osc.connect(gain);
             gain.connect(this.ctx.destination);
-            osc.start(this.ctx.currentTime + i * 0.065);
-            osc.stop(this.ctx.currentTime + i * 0.065 + 0.14);
+            osc.start(this.ctx.currentTime + i * 0.07);
+            osc.stop(this.ctx.currentTime + i * 0.07 + 0.14);
         });
     }
 
@@ -108,7 +133,7 @@ class MaleNeuralVoiceEngine {
         const gain = this.ctx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.07, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
@@ -123,7 +148,7 @@ class MaleNeuralVoiceEngine {
         osc.type = "sawtooth";
         osc.frequency.setValueAtTime(160, this.ctx.currentTime);
         osc.frequency.exponentialRampToValueAtTime(980, this.ctx.currentTime + 0.35);
-        gain.gain.setValueAtTime(0.055, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.065, this.ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.36);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
@@ -138,7 +163,7 @@ class MaleNeuralVoiceEngine {
             const gain = this.ctx.createGain();
             osc.type = "sawtooth";
             osc.frequency.setValueAtTime(idx % 2 === 0 ? 460 : 280, this.ctx.currentTime + delay);
-            gain.gain.setValueAtTime(0.085, this.ctx.currentTime + delay);
+            gain.gain.setValueAtTime(0.09, this.ctx.currentTime + delay);
             gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + 0.14);
             osc.connect(gain);
             gain.connect(this.ctx.destination);
@@ -154,7 +179,7 @@ class MaleNeuralVoiceEngine {
             const gain = this.ctx.createGain();
             osc.type = "square";
             osc.frequency.setValueAtTime(freq, this.ctx.currentTime + idx * 0.11);
-            gain.gain.setValueAtTime(0.07, this.ctx.currentTime + idx * 0.11);
+            gain.gain.setValueAtTime(0.075, this.ctx.currentTime + idx * 0.11);
             gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + idx * 0.11 + 0.11);
             osc.connect(gain);
             gain.connect(this.ctx.destination);
@@ -163,7 +188,6 @@ class MaleNeuralVoiceEngine {
         });
     }
 }
-
 class EarthThreatGlobe3D {
     constructor(canvasId) {
         this.canvas = document.getElementById(canvasId);

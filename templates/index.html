@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>A.E.G.I.S. // Cyber Warfare Threat Intelligence Command</title>
     <link rel="stylesheet" href="/static/css/hud.css">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%2300f3ff'/></svg>">
 </head>
+
 <body>
     <canvas id="threatGlobeCanvas" title="Drag to rotate 3D Earth • Scroll to zoom"></canvas>
 
@@ -25,8 +29,16 @@
                     <div class="wave-bar"></div>
                     <div class="wave-bar"></div>
                 </div>
-                <button class="hud-btn" id="audioToggleBtn" onclick="toggleAudioSystem()">[MALE VOICE & SFX: OFF]</button>
+                <button class="hud-btn" id="audioToggleBtn" onclick="toggleAudioSystem()">[MALE VOICE & SFX:
+                    OFF]</button>
                 <button class="hud-btn hud-btn-green" style="cursor: default;">● SANDBOX ARMED</button>
+                <select id="analystRoleSelect" class="hud-input"
+                    style="padding: 8px 10px; font-size: 0.72rem; width: auto; font-family: 'Orbitron', sans-serif;"
+                    onchange="onRoleChanged()" title="Select SOC Analyst Role">
+                    <option value="SOC_ADMIN" selected>ROLE: SOC_ADMIN</option>
+                    <option value="TIER1_ANALYST">ROLE: TIER1_ANALYST</option>
+                    <option value="VIEWER">ROLE: VIEWER (READ-ONLY)</option>
+                </select>
             </div>
         </header>
 
@@ -61,8 +73,8 @@
 
                 <div class="scan-form">
                     <input type="text" id="targetUrlInput" class="hud-input"
-                           placeholder="Enter URL for heuristic & network detonation..."
-                           value="http://paypa1-secure-login.xyz/auth">
+                        placeholder="Enter URL for heuristic & network detonation..."
+                        value="http://paypa1-secure-login.xyz/auth">
                     <button class="hud-btn" id="scanBtn" onclick="runDetonationSequence()">DETONATE URL</button>
                 </div>
 
@@ -81,9 +93,12 @@
                 <!-- Sample Vectors -->
                 <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.72rem;">
                     <span style="color: var(--text-muted);">VECTORS:</span>
-                    <a href="#" onclick="setVector('https://github.com'); return false;" style="color: var(--neon-green);">[Clean: github.com]</a>
-                    <a href="#" onclick="setVector('http://g00gle-verify-account.top/login'); return false;" style="color: var(--neon-red);">[Typosquatting]</a>
-                    <a href="#" onclick="setVector('http://192.168.1.55/wallet/confirm'); return false;" style="color: var(--neon-amber);">[Raw IP Host]</a>
+                    <a href="#" onclick="setVector('https://github.com'); return false;"
+                        style="color: var(--neon-green);">[Clean: github.com]</a>
+                    <a href="#" onclick="setVector('http://g00gle-verify-account.top/login'); return false;"
+                        style="color: var(--neon-red);">[Typosquatting]</a>
+                    <a href="#" onclick="setVector('http://192.168.1.55/wallet/confirm'); return false;"
+                        style="color: var(--neon-amber);">[Raw IP Host]</a>
                 </div>
 
                 <!-- Verdict Panel -->
@@ -91,12 +106,14 @@
                     <div class="verdict-header">
                         <div>
                             <div style="font-size: 0.65rem; color: var(--text-muted);">RESOLVED TARGET DOMAIN</div>
-                            <div id="resDomain" style="font-size: 1.05rem; font-weight: 700; color: var(--neon-cyan);"></div>
+                            <div id="resDomain" style="font-size: 1.05rem; font-weight: 700; color: var(--neon-cyan);">
+                            </div>
                         </div>
                         <div class="gauge-wrapper">
                             <div class="risk-ring" id="resScoreRing">0</div>
                             <span id="resVerdictBadge" class="verdict-badge"></span>
-                            <button class="hud-btn hud-btn-danger" id="quarantineBtn" onclick="quarantineTarget()">QUARANTINE</button>
+                            <button class="hud-btn hud-btn-danger" id="quarantineBtn"
+                                onclick="quarantineTarget()">QUARANTINE</button>
                         </div>
                     </div>
 
@@ -107,7 +124,8 @@
                         <div class="t-pill"><span>SSL ISSUER</span><strong id="resIssuer">-</strong></div>
                     </div>
 
-                    <div style="font-size: 0.68rem; color: var(--text-muted); margin-bottom: 8px; letter-spacing: 1px;">DETECTED INDICATORS OF COMPROMISE (IoCs):</div>
+                    <div style="font-size: 0.68rem; color: var(--text-muted); margin-bottom: 8px; letter-spacing: 1px;">
+                        DETECTED INDICATORS OF COMPROMISE (IoCs):</div>
                     <div id="indicatorsContainer"></div>
                 </div>
             </div>
@@ -122,10 +140,12 @@
                     <div class="radar-wrap">
                         <canvas id="tacticalRadarCanvas" width="150" height="150"></canvas>
                         <div class="radar-meta">
-                            <div><strong>GRID STATUS:</strong> <span id="radarStatusText" style="color: var(--neon-green);">ACTIVE MONITORING</span></div>
+                            <div><strong>GRID STATUS:</strong> <span id="radarStatusText"
+                                    style="color: var(--neon-green);">ACTIVE MONITORING</span></div>
                             <div><strong>HEURISTIC ENGINE:</strong> SHANNON + BRAND</div>
                             <div><strong>NETWORK PROBE:</strong> ASYNC TLS / HTTP</div>
-                            <div style="color: var(--text-muted); font-size: 0.68rem; margin-top: 4px;">Simulated visual radar sweep synced with live backend verdicts.</div>
+                            <div style="color: var(--text-muted); font-size: 0.68rem; margin-top: 4px;">Simulated visual
+                                radar sweep synced with live backend verdicts.</div>
                         </div>
                     </div>
                 </div>
@@ -136,7 +156,8 @@
                         <span style="font-size: 0.66rem; color: var(--text-muted);">ISOLATED HOSTS</span>
                     </div>
                     <div id="quarantineListContainer" style="max-height: 215px; overflow-y: auto;">
-                        <div style="color: var(--text-muted); font-size: 0.78rem;">No domains currently quarantined.</div>
+                        <div style="color: var(--text-muted); font-size: 0.78rem;">No domains currently quarantined.
+                        </div>
                     </div>
                 </div>
             </div>
@@ -146,7 +167,8 @@
         <section class="sci-panel" style="margin-bottom: 20px;">
             <div class="panel-heading">
                 <span>[04] LIVE CYBER DIAGNOSTIC TERMINAL</span>
-                <button class="hud-btn" style="padding: 4px 10px; font-size: 0.66rem;" onclick="clearTerminal()">CLEAR LOG</button>
+                <button class="hud-btn" style="padding: 4px 10px; font-size: 0.66rem;" onclick="clearTerminal()">CLEAR
+                    LOG</button>
             </div>
             <div class="terminal-screen" id="cyberTerminal"></div>
         </section>
@@ -155,9 +177,26 @@
         <section class="sci-panel">
             <div class="panel-heading">
                 <span>[05] LIVE THREAT TELEMETRY & FORENSIC DOSSIERS</span>
-                <button class="hud-btn" style="padding: 5px 10px; font-size: 0.68rem;" onclick="loadTelemetry()">REFRESH FEED</button>
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <select id="verdictFilterSelect" class="hud-input"
+                        style="padding: 6px 10px; font-size: 0.72rem; width: auto;" onchange="filterTelemetryTable()">
+                        <option value="ALL" selected>ALL VERDICTS</option>
+                        <option value="MALICIOUS">MALICIOUS</option>
+                        <option value="SUSPICIOUS">SUSPICIOUS</option>
+                        <option value="CLEAN">CLEAN</option>
+                    </select>
+                    <input type="text" id="historySearchInput" class="hud-input" placeholder="Filter domain..."
+                        style="padding: 6px 10px; font-size: 0.75rem; width: 170px;" oninput="filterTelemetryTable()">
+                    <button class="hud-btn" style="padding: 6px 12px; font-size: 0.7rem;"
+                        onclick="exportTelemetryArchive()">EXPORT ARCHIVE</button>
+                    <button class="hud-btn" style="padding: 6px 12px; font-size: 0.7rem;"
+                        onclick="loadTelemetry(true)">REFRESH FEED</button>
+                    <button class="hud-btn"
+                        style="padding: 6px 12px; font-size: 0.7rem; border-color: var(--neon-red); color: var(--neon-red);"
+                        onclick="clearScanHistory()">CLEAR HISTORY</button>
+                </div>
             </div>
-            <div style="overflow-x: auto;">
+          <div style="max-height: 360px; overflow: auto; border: 1px solid rgba(0, 243, 255, 0.16); border-radius: 4px;">
                 <table class="hud-table">
                     <thead>
                         <tr>
@@ -171,7 +210,9 @@
                         </tr>
                     </thead>
                     <tbody id="scansTableBody">
-                        <tr><td colspan="7" style="color: var(--text-muted);">Awaiting detonation telemetry...</td></tr>
+                        <tr>
+                            <td colspan="7" style="color: var(--text-muted);">Awaiting detonation telemetry...</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -181,41 +222,58 @@
     <!-- Forensic Incident Dossier Modal (Print/PDF Ready) -->
     <div class="dossier-overlay" id="dossierOverlay" onclick="closeDossier(event)">
         <div class="dossier-modal sci-panel" onclick="event.stopPropagation()">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--border-glow); padding-bottom: 12px;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--border-glow); padding-bottom: 12px;">
                 <div>
-                    <div style="font-family: 'Orbitron'; font-size: 1.12rem; color: var(--neon-cyan);" id="dossierIncidentId">INCIDENT REPORT</div>
+                    <div style="font-family: 'Orbitron'; font-size: 1.12rem; color: var(--neon-cyan);"
+                        id="dossierIncidentId">INCIDENT REPORT</div>
                     <div style="font-size: 0.72rem; color: var(--text-muted);" id="dossierTimestamp">GENERATED UTC</div>
                 </div>
                 <div style="display: flex; gap: 10px; align-items: center;" class="no-print">
                     <span class="dossier-stamp">SOC FORENSIC // TLP:RED</span>
-                    <button class="hud-btn hud-btn-danger" style="padding: 6px 12px;" onclick="closeDossierModal()">[X] CLOSE</button>
+                    <button class="hud-btn hud-btn-danger" style="padding: 6px 12px;" onclick="closeDossierModal()">[X]
+                        CLOSE</button>
                 </div>
             </div>
 
             <div class="dossier-grid">
                 <div class="dossier-box">
                     <div style="font-size: 0.65rem; color: var(--text-muted);">TARGET HOST</div>
-                    <div style="font-weight: 700; color: var(--neon-cyan); margin-top: 4px; word-break: break-all;" id="dossierDomain"></div>
+                    <div style="font-weight: 700; color: var(--neon-cyan); margin-top: 4px; word-break: break-all;"
+                        id="dossierDomain"></div>
                 </div>
                 <div class="dossier-box">
                     <div style="font-size: 0.65rem; color: var(--text-muted);">THREAT RISK SCORE</div>
-                    <div style="font-family: 'Orbitron'; font-size: 1.2rem; font-weight: 900; margin-top: 4px;" id="dossierScore"></div>
+                    <div style="font-family: 'Orbitron'; font-size: 1.2rem; font-weight: 900; margin-top: 4px;"
+                        id="dossierScore"></div>
                 </div>
                 <div class="dossier-box">
                     <div style="font-size: 0.65rem; color: var(--text-muted);">SANDBOX VERDICT</div>
-                    <div style="font-family: 'Orbitron'; font-size: 1.05rem; font-weight: 900; margin-top: 4px;" id="dossierVerdict"></div>
+                    <div style="font-family: 'Orbitron'; font-size: 1.05rem; font-weight: 900; margin-top: 4px;"
+                        id="dossierVerdict"></div>
                 </div>
             </div>
 
             <div class="dossier-box" style="margin-bottom: 14px;">
-                <div style="font-size: 0.68rem; color: var(--text-muted); margin-bottom: 6px;">NETWORK & TELEMETRY SUMMARY</div>
+                <div style="font-size: 0.68rem; color: var(--text-muted); margin-bottom: 6px;">NETWORK & TELEMETRY
+                    SUMMARY</div>
                 <div style="font-size: 0.78rem; line-height: 1.65;" id="dossierNetworkMeta"></div>
             </div>
 
-            <div style="font-size: 0.72rem; color: var(--neon-cyan); margin-bottom: 8px; font-family: 'Orbitron';">DETECTED INDICATORS OF COMPROMISE (IoCs)</div>
+            <div class="dossier-box" id="dossierScreenshotBox" style="display: none; margin-bottom: 14px;">
+                <div style="font-size: 0.68rem; color: var(--neon-cyan); margin-bottom: 8px; font-family: 'Orbitron';">
+                    HEADLESS BROWSER RENDER CAPTURE
+                </div>
+                <img id="dossierScreenshotImg" src="" alt="Headless Browser Capture"
+                    style="width: 100%; max-height: 320px; object-fit: contain; border: 1px solid rgba(0, 243, 255, 0.3); background: #010409;">
+            </div>
+
+            <div style="font-size: 0.72rem; color: var(--neon-cyan); margin-bottom: 8px; font-family: 'Orbitron';">
+                DETECTED INDICATORS OF COMPROMISE (IoCs)</div>
             <div id="dossierIndicatorsList"></div>
 
-            <div class="no-print" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px;">
+            <div class="no-print"
+                style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px;">
                 <button class="hud-btn" onclick="window.print()">PRINT / SAVE AS PDF</button>
                 <button class="hud-btn hud-btn-green" onclick="toggleRawJson()">TOGGLE RAW JSON</button>
             </div>
@@ -226,4 +284,5 @@
     <script src="/static/js/globe3d.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
+
 </html>

@@ -1,12 +1,15 @@
 """
 core/analyzer/sandbox.py
-Aggregates lexical heuristics, network redirect traces, and SSL telemetry into a unified threat score.
+Aggregates lexical heuristics, network redirect traces, SSL telemetry,
+external threat intelligence feeds, and optional headless detonation into a unified threat score.
 """
 
 import json
 from typing import Dict, Any
 from core.analyzer.heuristics import analyze_url_heuristics
 from core.analyzer.inspector import inspect_network_telemetry
+from utils.threat_intel import enrich_threat_intelligence
+from utils.browser_detonator import detonate_in_headless_browser
 from db.models import get_db_connection
 from utils.logger import IntelLogger
 
@@ -30,9 +33,20 @@ async def execute_url_sandbox(target_url: str) -> Dict[str, Any]:
     # 3. Run Async Network & SSL Inspection
     network_res = await inspect_network_telemetry(clean_url)
 
-    # 4. Aggregate Risk Score (Capped at 100)
-    total_score = min(100, heuristic_res["heuristic_score"] + network_res["network_score"])
-    combined_indicators = heuristic_res["indicators"] + network_res["indicators"]
+    # 4. Run External Threat Intelligence Enrichment (VT / AbuseIPDB / OTX)
+    intel_res = await enrich_threat_intelligence(domain)
+
+    # 5. Optional Headless Browser Detonation (Playwright)
+    browser_res = await detonate_in_headless_browser(clean_url, domain)
+
+    # 6. Aggregate Risk Score (Capped at 100)
+    total_score = min(
+        100,
+        heuristic_res["heuristic_score"] + network_res["network_score"] + intel_res["score_delta"]
+    )
+    combined_indicators = (
+        heuristic_res["indicators"] + network_res["indicators"] + intel_res["indicators"]
+    )
 
     if quarantined_row:
         total_score = 100
@@ -53,7 +67,7 @@ async def execute_url_sandbox(target_url: str) -> Dict[str, Any]:
         verdict = "CLEAN"
         IntelLogger.success(f"[{verdict}] Score: {total_score}/100 | Domain: {domain}")
 
-    # 5. Persist Analysis Telemetry to SQLite
+    # 7. Persist Analysis Telemetry to SQLite
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -90,5 +104,7 @@ async def execute_url_sandbox(target_url: str) -> Dict[str, Any]:
             "redirects_count": network_res["redirects_count"],
             "redirect_chain": network_res["redirect_chain"]
         },
+        "threat_intel": intel_res["sources"],
+        "browser_detonation": browser_res,
         "indicators": combined_indicators
     }
